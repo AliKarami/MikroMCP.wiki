@@ -53,7 +53,7 @@ Milestones are intentionally scoped so each one ships working, testable software
 
 ---
 
-## 🔜 v0.5 — Advanced Firewall, Policy Routing & Security Hardening
+## ✅ v0.5 — Advanced Firewall, Policy Routing & Security Hardening
 
 **Goal:** Complete the firewall surface, add advanced routing primitives, and close the security gaps in the HTTP transport and `run_command`.
 
@@ -61,6 +61,11 @@ Milestones are intentionally scoped so each one ships working, testable software
 - **Firewall Address Lists:** `list_address_list_entries`, `manage_address_list_entry`
 - **Policy Routing:** `list_routing_rules`, `manage_routing_rule`, `list_routing_tables`, `manage_routing_table`
 - **Routing Protocols (read-only):** `list_bgp_peers`, `list_ospf_neighbors`
+- **Security hardening (v0.5b):**
+  - HTTP transport: body size limit (`MIKROMCP_HTTP_MAX_BODY_BYTES`, default 1 MB), bind host (`MIKROMCP_BIND_HOST`, default `127.0.0.1`), per-IP rate limiting (`MIKROMCP_HTTP_RATE_LIMIT_RPM`, default 60 req/min, 0 = disabled)
+  - `run_command` policy modes documented in `routers.example.yaml`: default-allow with builtin denylist, strict allowlist mode (`cmdAllow`), per-router additional deny patterns
+  - SSH: per-command timeout (`MIKROMCP_SSH_COMMAND_TIMEOUT_MS`, default 30 s), output cap (`MIKROMCP_SSH_MAX_OUTPUT_BYTES`, default 512 KB with `[OUTPUT TRUNCATED]` marker), guaranteed `conn.end()` cleanup on all error paths, host-key fingerprint pinning (`sshFingerprint` per router, SHA256 hex)
+  - TLS: certificate fingerprint pinning (`tls.fingerprint` per router, SHA256 hex), startup warning logged when `rejectUnauthorized=false`
 
 ---
 

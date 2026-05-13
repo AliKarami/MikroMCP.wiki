@@ -69,7 +69,7 @@ Milestones are intentionally scoped so each one ships working, testable software
 
 ---
 
-## 🔜 v0.6 — Automation & System Management
+## ✅ v0.6 — Automation & System Management
 
 **Goal:** The scripting, scheduling, and lifecycle management layer.
 

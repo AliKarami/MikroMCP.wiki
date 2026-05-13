@@ -1,6 +1,6 @@
 # Available Tools
 
-All 29 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
+All 51 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
 
 Read tools are safe to call freely — they carry auto-retry with exponential backoff. Write tools are idempotent unless noted, and all write tools support `dryRun: true` to preview changes without applying them.
 
@@ -508,3 +508,363 @@ Read DNS resolver configuration: upstream servers, cache size, cache TTL, and wh
 | `routerId` | string | — | Target router |
 
 **Example prompt:** "What DNS servers is core-01 using and is it allowing remote DNS requests?"
+
+---
+
+## Firewall Mangle
+
+### `list_mangle_rules` — Read
+
+List firewall mangle rules in evaluation order. Supports filtering by chain, mangle action, and disabled state.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `chain` | string | — | Filter by chain (e.g. `prerouting`, `forward`, `postrouting`) |
+| `action` | string | — | Filter by mangle action (e.g. `mark-routing`, `mark-connection`) |
+| `disabled` | boolean | — | If provided, filter by disabled state |
+
+**Example prompt:** "Show me all prerouting mangle rules on core-01."
+
+---
+
+### `manage_mangle_rule` — Write · Idempotent
+
+Add, remove, enable, or disable a firewall mangle rule. Uses `comment` as the idempotency key.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `enable` \| `disable` | — | Operation to perform |
+| `comment` | string | — | **Idempotency key** — required for all actions |
+| `chain` | string | — | Mangle chain (required on add): `prerouting`, `input`, `forward`, `output`, `postrouting` |
+| `srcAddress` | string | — | Source IP/CIDR to match |
+| `dstAddress` | string | — | Destination IP/CIDR to match |
+| `srcAddressList` | string | — | Source address list name to match |
+| `dstAddressList` | string | — | Destination address list name to match |
+| `protocol` | string | — | Protocol to match (`tcp`, `udp`, etc.) |
+| `srcPort` | string | — | Source port or range |
+| `dstPort` | string | — | Destination port or range |
+| `inInterface` | string | — | Incoming interface to match |
+| `outInterface` | string | — | Outgoing interface to match |
+| `newRoutingMark` | string | — | Routing mark to set |
+| `newConnectionMark` | string | — | Connection mark to set |
+| `newDscpValue` | integer | — | DSCP value to set (0–63) |
+| `passthrough` | boolean | — | Whether to continue matching subsequent rules |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a prerouting mangle rule on core-01 to mark connections from 192.168.10.0/24, comment it 'mark-vlan10'."
+
+---
+
+## Firewall Address Lists
+
+### `list_address_list_entries` — Read
+
+List firewall address list entries with optional filtering by list name and address.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `list` | string | — | Filter by address list name |
+| `address` | string | — | Filter by address (IP or CIDR) |
+
+**Example prompt:** "Show me all entries in the blocklist address list on core-01."
+
+---
+
+### `manage_address_list_entry` — Write · Idempotent
+
+Add or remove a firewall address list entry. Idempotent by list name + address: `add` returns `already_exists` if the entry is already present.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `list` | string | — | Address list name |
+| `address` | string | — | IP address or CIDR to add/remove |
+| `comment` | string | — | Optional comment |
+| `timeout` | string | — | Expiry timeout (e.g. `1d`, `2h30m`) — omit for permanent |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add 1.2.3.4 to the blocklist address list on core-01 with a 24-hour timeout."
+
+---
+
+## Policy Routing
+
+### `list_routing_rules` — Read
+
+List policy routing rules in evaluation order. Supports filtering by routing table and disabled state.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `table` | string | — | Filter by routing table name |
+| `disabled` | boolean | — | If provided, filter by disabled state |
+
+**Example prompt:** "Show me all routing rules on core-01."
+
+---
+
+### `manage_routing_rule` — Write · Idempotent
+
+Add, remove, enable, or disable a policy routing rule. Idempotent by the composite key `srcAddress + dstAddress + interface + table`. At least one of `srcAddress`, `dstAddress`, or `interface` must be provided on `add`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `enable` \| `disable` | — | Operation to perform |
+| `table` | string | — | Target routing table — part of the idempotency key; required for all actions |
+| `srcAddress` | string | — | Source CIDR to match |
+| `dstAddress` | string | — | Destination CIDR to match |
+| `interface` | string | — | Incoming interface to match |
+| `priority` | integer | — | Rule priority (0–4294967295) |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a routing rule on core-01 to send traffic from 10.20.0.0/24 to the ISP2 routing table."
+
+---
+
+### `list_routing_tables` — Read
+
+List custom routing tables defined on the router.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "What custom routing tables are configured on core-01?"
+
+---
+
+### `manage_routing_table` — Write · Idempotent
+
+Create or remove a custom routing table. Idempotent by table name: `add` returns `already_exists` if the table is already present.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `name` | string | — | Routing table name — idempotency key |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Create a routing table named ISP2 on core-01."
+
+---
+
+## Routing Protocols (read-only)
+
+### `list_bgp_peers` — Read
+
+List BGP sessions (RouterOS 7+). Returns state, remote AS, prefix counts, and uptime.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `state` | string | — | Filter by session state (e.g. `established`, `active`, `idle`) |
+
+**Example prompt:** "Show me all established BGP sessions on core-01."
+
+---
+
+### `list_ospf_neighbors` — Read
+
+List OSPF neighbors with state, router ID, and interface.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `state` | string | — | Filter by neighbor state (e.g. `full`, `2-way`, `init`) |
+
+**Example prompt:** "Are all OSPF neighbors on core-01 in full state?"
+
+---
+
+## Scripts
+
+### `list_scripts` — Read
+
+List RouterOS scripts with optional name filter.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by script name (substring match) |
+
+**Example prompt:** "List all scripts on core-01 whose name contains 'backup'."
+
+---
+
+### `manage_script` — Write · Idempotent
+
+Add, update, or remove a RouterOS script. `add` throws `CONFLICT` if the name already exists; `update` throws `NOT_FOUND` if it does not.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `update` \| `remove` | — | Operation to perform |
+| `name` | string | — | Script name — idempotency key |
+| `source` | string | — | Script body (required for `add` and `update`) |
+| `comment` | string | — | Optional comment |
+| `dontRequirePermissions` | boolean | — | Allow script to run without elevated permissions |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Create a script named 'daily-backup' on core-01 with the source ':log info msg=backup-start'."
+
+---
+
+### `run_script` — Write
+
+Execute a named RouterOS script. Fire-and-forget — the script runs asynchronously and output is written to the router system log. Use `get_log` after calling this tool to see results.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Name of the script to execute |
+
+**Example prompt:** "Run the 'daily-backup' script on core-01."
+
+---
+
+## Scheduler
+
+### `list_scheduled_jobs` — Read
+
+List RouterOS scheduler entries with next-run time, interval, and disabled state.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by job name (exact match) |
+
+**Example prompt:** "Show me all scheduled jobs on core-01."
+
+---
+
+### `manage_scheduled_job` — Write · Idempotent
+
+Add, update, remove, enable, or disable a RouterOS scheduler entry. `add` throws `CONFLICT` if the name already exists; `update` throws `NOT_FOUND` if it does not.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `update` \| `remove` \| `enable` \| `disable` | — | Operation to perform |
+| `name` | string | — | Job name — idempotency key |
+| `onEvent` | string | — | Script name or inline command to run (required on `add`) |
+| `startDate` | string | — | Start date (e.g. `jan/01/2000`) |
+| `startTime` | string | — | Start time (e.g. `00:00:00`) |
+| `interval` | string | — | Run interval (e.g. `00:05:00` for every 5 minutes) |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Schedule the 'daily-backup' script to run every day at 02:00 on core-01."
+
+---
+
+## Packages
+
+### `list_packages` — Read
+
+List installed RouterOS packages with version and enabled status.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by package name (exact match) |
+
+**Example prompt:** "Which packages are installed on core-01 and are any disabled?"
+
+---
+
+### `manage_package` — Write · Idempotent
+
+Enable or disable an installed RouterOS package. Returns `no_change` if the package is already in the target state. **A reboot is required for the change to take effect.**
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `enable` \| `disable` | — | Operation to perform |
+| `name` | string | — | Package name (e.g. `gps`, `iot`, `wifi-qcom`) |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Disable the gps package on core-01."
+
+---
+
+## Files
+
+### `list_files` — Read
+
+List files on the router filesystem with optional filtering by name and type.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by filename (substring match) |
+| `type` | string | — | Filter by file type (exact match, e.g. `backup`, `script`, `package`) |
+
+**Example prompt:** "List all backup files on core-01."
+
+---
+
+### `get_file_content` — Read
+
+Retrieve the contents of a file from the router. Only works for text-based files (scripts, configs). Binary files (packages, backups) will return garbled content.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Exact filename to retrieve (e.g. `flash/config.rsc`) |
+
+**Example prompt:** "Show me the contents of the file 'autorun.rsc' on core-01."
+
+---
+
+### `upload_file` — Write · Idempotent
+
+Upload a text file to the router via FTP. Overwrites any existing file with the same name. **Requires the FTP service to be enabled on the router** (`/ip service enable ftp`). On dry-run, only tests FTP connectivity.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Destination filename on the router (e.g. `flash/myscript.rsc`) |
+| `content` | string | — | File content to upload |
+| `dryRun` | boolean | `false` | Test FTP connectivity without uploading |
+
+**Example prompt:** "Upload a script file 'patch.rsc' with contents ':log info msg=ok' to core-01."
+
+---
+
+## Containers
+
+### `list_containers` — Read
+
+List RouterOS container instances with status, image, and network information.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "List all containers running on core-01."
+
+---
+
+### `manage_container` — Write · Idempotent
+
+Create, start, stop, or remove a RouterOS container. `create` requires a pre-configured veth interface. `start`/`stop` are no-ops if the container is already in the target state. `remove` throws `NOT_FOUND` if the container does not exist.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `create` \| `start` \| `stop` \| `remove` | — | Operation to perform |
+| `name` | string | — | Container name — idempotency key |
+| `remoteImage` | string | — | Docker image to pull (required on `create`, e.g. `alpine:latest`) |
+| `interface` | string | — | veth interface to attach the container to (required on `create` — must be pre-configured in RouterOS) |
+| `rootDir` | string | — | Root directory for container files |
+| `envlist` | string | — | RouterOS environment list name for container env vars |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Create a container named 'my-app' using the alpine:latest image on interface veth1 of core-01."

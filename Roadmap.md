@@ -53,50 +53,77 @@ Milestones are intentionally scoped so each one ships working, testable software
 
 ---
 
-## 🔜 v0.5 — Advanced Firewall, Policy Routing & Security Hardening
+## ✅ v0.5 — Advanced Firewall, Policy Routing & Security Hardening
 
 **Goal:** Complete the firewall surface, add advanced routing primitives, and close the security gaps in the HTTP transport and `run_command`.
 
-- **Firewall Mangle:** `list_mangle_rules`, `manage_mangle_rule`
-- **Firewall Address Lists:** `list_address_list_entries`, `manage_address_list_entry`
-- **Policy Routing:** `list_routing_rules`, `manage_routing_rule`, `list_routing_tables`, `manage_routing_table`
-- **Routing Protocols (read-only):** `list_bgp_peers`, `list_ospf_neighbors`
+- **Firewall Mangle:** `list_mangle_rules`, `manage_mangle_rule` — mangle rules in evaluation order; add/remove/enable/disable with comment as idempotency key
+- **Firewall Address Lists:** `list_address_list_entries`, `manage_address_list_entry` — entries across all address lists; idempotent by list+address
+- **Policy Routing:** `list_routing_rules`, `manage_routing_rule`, `list_routing_tables`, `manage_routing_table` — routing rules and custom tables
+- **Routing Protocols (read-only):** `list_bgp_peers`, `list_ospf_neighbors` — BGP session state and OSPF adjacency info (RouterOS 7+)
+- **Security hardening:** HTTP body size limit, bind host config, per-IP rate limiting; `run_command` per-router policy modes (allowlist/denylist); SSH per-command timeout and output cap; TLS and SSH host-key fingerprint pinning; startup warning when `rejectUnauthorized=false`
 
 ---
 
-## 🔜 v0.6 — Automation & System Management
+## ✅ v0.6 — Automation & System Management
 
-**Goal:** The scripting, scheduling, and lifecycle management layer.
+**Goal:** The scripting, scheduling, and lifecycle management layer — what separates a managed router from an automated one.
 
-- **Scripts:** `list_scripts`, `manage_script`, `run_script`
-- **Scheduler:** `list_scheduled_jobs`, `manage_scheduled_job`
-- **Packages:** `list_packages`, `manage_package`
-- **Files:** `list_files`, `get_file_content`, `upload_file`
-- **Containers:** `list_containers`, `manage_container`
+- **Scripts:** `list_scripts`, `manage_script`, `run_script` — manage and execute RouterOS scripts with output capture and dry-run
+- **Scheduler:** `list_scheduled_jobs`, `manage_scheduled_job` — create/update/remove scheduled jobs with next-run time
+- **Packages:** `list_packages`, `manage_package` — installed packages with version; enable/disable (takes effect after reboot)
+- **Files:** `list_files`, `get_file_content`, `upload_file` — router filesystem listing, text file reading, and file upload via FTP
+- **Containers:** `list_containers`, `manage_container` — container instances with status and resource usage; start/stop/remove
 
 ---
 
-## 🔜 v0.7 — Enterprise Security & Identity
+## ✅ v0.7 — Identity, Auth & Audit
 
-**Goal:** Multi-tenant deployments, stronger credential management, and VPN.
+**Goal:** Establish trust boundaries before expanding dangerous or admin-level surfaces. Nothing from this milestone onward ships without these foundations.
 
-- **Vault credential source** — resolve credentials from HashiCorp Vault (KV v2)
-- **RBAC / identity enforcement** — per-identity allowed routers, tool patterns, action scopes
+- **HTTP bearer token authentication** — bcrypt token verification (cost 12); HTTP transport requires `Authorization: Bearer <token>`; stdio falls back to a built-in `superadmin` identity
+- **RBAC identity enforcement** — per-identity `allowedRouters` and `allowedToolPatterns` (wildcard `*` supported); enforced at call time in the tool registry
+- **Dual-sink audit log** — every write/destructive call logged to pino (structured) and an NDJSON file with identity, tool, router, params (credentials redacted), and outcome
+- **Two-step confirmation gate** — destructive tools require a `confirmationToken` (HMAC-SHA256, 5-min TTL, single-use); `operator` and `readonly` roles must confirm; `admin`/`superadmin` bypass
+- **Credential surface reduction** — SSH and FTP adapters wrap credentials in a closure; tool handlers never touch secrets directly; identity exposed in `ToolContext`
+
+---
+
+## 🔜 v0.8 — Change Safety & Rollback
+
+**Goal:** Move "backup before write" and `plan/apply` here, where identity and audit already exist to make them meaningful.
+
+- **Snapshot engine** — capture the full state of a RouterOS section (firewall chain, routing table, IP addresses, DHCP config) before any write
+- **Before/after diff normalization** — structured diff of RouterOS payloads using the same field-normalization logic as idempotency checks
+- **Write journal** — append-only record of every write with the before-snapshot path and enough metadata for rollback
+- **`plan_changes`, `apply_plan`, `rollback_change`** — dry-run a set of writes against a live snapshot, apply with confirmation, roll back by ID
+- **Maintenance-window guardrails** — block disruptive actions (reboot, firewall flush, route removal) outside a declared window
+
+---
+
+## 🔜 v0.9 — Fleet Operations & Remaining RouterOS Surface
+
+**Goal:** After RBAC and snapshots exist, safely expand to the remaining dangerous surfaces and fleet-level operations.
+
 - **IPSec/VPN:** `list_ipsec_peers`, `list_ipsec_policies`, `manage_ipsec_peer`
 - **Certificates:** `list_certificates`, `manage_certificate`
 - **Users:** `list_users`, `manage_user`
+- **Additional RouterOS surfaces:** DHCP server/pools, queues/QoS, VRRP, SNMP, Netwatch, NTP, neighbor/LLDP discovery, ARP table
+- **Bulk operations** — fan-out a tool call across multiple routers by ID or tag with configurable concurrency; aggregate results with per-router status and partial-failure handling
+- **Health checks** — router reachability probe, REST/SSH capability detection, RouterOS version compatibility matrix
 
 ---
 
-## 🔜 v1.0 — Production Hardening
+## 🔜 v1.0 — Production Release
 
-**Goal:** Stability, observability, and ecosystem milestone for teams running MikroMCP in production.
+**Goal:** Distribution, operability, and ecosystem milestone. v1.0 is about making MikroMCP production-ready for teams, not adding new router surfaces.
 
-- **Config snapshot & diff** — snapshot, diff, and restore router configs
-- **Bulk operations** — fan-out a tool call across multiple routers in parallel
-- **Integration test harness** — RouterOS CHR in Docker for end-to-end CI
-- **Prometheus metrics endpoint** — tool call latency, circuit breaker state, error rates per router
-- **NPM package publication** — `npx mikromcp` without cloning
+- **Prometheus metrics** — `/metrics`, `/healthz`, `/readyz` endpoints: tool call latency, circuit breaker state, error rates per router, router availability
+- **RouterOS CHR integration test harness** — CHR in Docker for end-to-end CI without real hardware; REST adapter tests with real parsed payloads; idempotency edge-case coverage
+- **Distribution** — npm publication (`npx mikromcp`), Docker image, example systemd unit
+- **`mikromcp doctor`** — config/env/router capability validation CLI command
+- **Stability policy** — tool schema stability contract and compatibility matrix
+- **Security docs** — least-privilege RouterOS policy templates, threat model, deployment guide
 
 ---
 

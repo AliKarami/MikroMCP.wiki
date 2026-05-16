@@ -1,6 +1,6 @@
 # Available Tools
 
-All 29 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
+All 51 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
 
 Read tools are safe to call freely — they carry auto-retry with exponential backoff. Write tools are idempotent unless noted, and all write tools support `dryRun: true` to preview changes without applying them.
 
@@ -508,3 +508,346 @@ Read DNS resolver configuration: upstream servers, cache size, cache TTL, and wh
 | `routerId` | string | — | Target router |
 
 **Example prompt:** "What DNS servers is core-01 using and is it allowing remote DNS requests?"
+
+---
+
+## Firewall Mangle
+
+### `list_mangle_rules` — Read
+
+List mangle rules in evaluation order, with optional chain and action filters.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `chain` | string | — | Filter by chain (e.g. `prerouting`, `forward`) |
+| `action` | string | — | Filter by action (e.g. `mark-packet`, `mark-routing`) |
+| `limit` | integer | `100` | Maximum rules to return (1–500) |
+
+**Example prompt:** "Show me all mangle rules on edge-01 in the prerouting chain."
+
+---
+
+### `manage_mangle_rule` — Write · Destructive
+
+Add, remove, enable, or disable a mangle rule. The `comment` field is the idempotency key — add uses it to detect existing rules; remove/enable/disable look up by comment.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `add` · `remove` · `enable` · `disable` |
+| `chain` | string | — | Mangle chain (required for `add`) |
+| `mangleAction` | string | — | RouterOS action e.g. `mark-routing` (required for `add`) |
+| `comment` | string | — | Idempotency key; required for all actions |
+| `srcAddress` | string | — | Source IP/CIDR |
+| `dstAddress` | string | — | Destination IP/CIDR |
+| `newRoutingMark` | string | — | Routing mark to apply |
+| `passthrough` | boolean | — | Whether to continue evaluating rules after match |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a mangle rule on edge-01 to mark traffic from 10.0.1.0/24 with routing mark 'isp2'."
+
+---
+
+## Firewall Address Lists
+
+### `list_address_list_entries` — Read
+
+List entries across all firewall address lists, with optional filters.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `listName` | string | — | Filter by address list name |
+| `address` | string | — | Filter by IP/CIDR |
+| `limit` | integer | `100` | Maximum entries to return (1–500) |
+
+**Example prompt:** "What addresses are in the blocklist on core-01?"
+
+---
+
+### `manage_address_list_entry` — Write · Destructive
+
+Add or remove an entry in a firewall address list. Idempotent by list+address — adding an existing entry returns `already_exists`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `add` · `remove` |
+| `listName` | string | — | Address list name |
+| `address` | string | — | IP address or CIDR to add/remove |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add 203.0.113.45 to the blocklist on edge-01."
+
+---
+
+## Policy Routing
+
+### `list_routing_rules` — Read
+
+List routing rules in evaluation order.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum rules to return (1–500) |
+
+**Example prompt:** "Show the routing rules on core-01."
+
+---
+
+### `manage_routing_rule` — Write · Destructive
+
+Add, remove, enable, or disable a routing rule. Idempotent by composite key (src-address + dst-address + routing-table).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `add` · `remove` · `enable` · `disable` |
+| `routingTable` | string | — | Target routing table name |
+| `srcAddress` | string | — | Source IP/CIDR (required for `add`) |
+| `dstAddress` | string | — | Destination IP/CIDR |
+| `interface` | string | — | Incoming interface filter |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a routing rule on edge-01 to send traffic from 10.10.0.0/16 via the isp2 table."
+
+---
+
+### `list_routing_tables` — Read
+
+List custom routing tables configured on the router.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "What custom routing tables are configured on edge-01?"
+
+---
+
+### `manage_routing_table` — Write · Destructive
+
+Create or remove a custom routing table. Idempotent by name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `add` · `remove` |
+| `name` | string | — | Routing table name |
+| `fib` | boolean | `false` | Whether to create an FIB table |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Create a routing table named 'isp2' on edge-01."
+
+---
+
+## Routing Protocols
+
+### `list_bgp_peers` — Read
+
+List BGP peer sessions with state, prefix counts, and uptime. Requires RouterOS 7+.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum peers to return (1–500) |
+
+**Example prompt:** "Show me BGP peer status on core-01."
+
+---
+
+### `list_ospf_neighbors` — Read
+
+List OSPF neighbor adjacencies and their state. Requires RouterOS 7+.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum neighbors to return (1–500) |
+
+**Example prompt:** "Are all OSPF neighbors on core-01 in Full state?"
+
+---
+
+## Scripts
+
+### `list_scripts` — Read
+
+List RouterOS scripts with name, owner, and last-run time.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum scripts to return (1–500) |
+
+**Example prompt:** "What scripts are configured on core-01?"
+
+---
+
+### `manage_script` — Write · Idempotent
+
+Create, update, or remove a RouterOS script. Idempotent by name — create updates an existing script if the source differs.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `create` · `remove` |
+| `name` | string | — | Script name |
+| `source` | string | — | Script source code (required for `create`) |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Create a script named 'daily-backup' on core-01 that exports the config."
+
+---
+
+### `run_script` — Write · Destructive
+
+Execute a named RouterOS script and capture its output.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Script name to execute |
+| `dryRun` | boolean | `false` | Verify the script exists without executing |
+
+**Example prompt:** "Run the 'daily-backup' script on core-01."
+
+---
+
+## Scheduler
+
+### `list_scheduled_jobs` — Read
+
+List scheduled jobs with their interval, next-run time, and run count.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum jobs to return (1–500) |
+
+**Example prompt:** "What scheduled jobs are running on edge-01 and when do they next fire?"
+
+---
+
+### `manage_scheduled_job` — Write · Idempotent
+
+Create, update, or remove a scheduled job. Idempotent by name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `create` · `remove` |
+| `name` | string | — | Job name |
+| `onEvent` | string | — | Script or command to run (required for `create`) |
+| `interval` | string | — | Run interval e.g. `1d`, `00:30:00` |
+| `startTime` | string | — | First-run time e.g. `startup`, `00:00:00` |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Schedule the 'daily-backup' script on core-01 to run every day at midnight."
+
+---
+
+## Packages
+
+### `list_packages` — Read
+
+List installed packages with version and enabled status.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "What packages are installed on edge-01 and which ones are disabled?"
+
+---
+
+### `manage_package` — Write · Idempotent
+
+Enable or disable an installed package. Changes take effect after reboot.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `enable` · `disable` |
+| `name` | string | — | Package name |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Disable the 'ipv6' package on edge-01."
+
+---
+
+## Files
+
+### `list_files` — Read
+
+List files on the router filesystem.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum files to return (1–500) |
+
+**Example prompt:** "What files are on core-01's filesystem?"
+
+---
+
+### `get_file_content` — Read
+
+Read the contents of a text file from the router filesystem.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `path` | string | — | File path on the router |
+
+**Example prompt:** "Show me the contents of backup.rsc on core-01."
+
+---
+
+### `upload_file` — Write · Destructive
+
+Upload text content as a file to the router filesystem via FTP.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `path` | string | — | Destination path on the router |
+| `content` | string | — | File content to upload |
+| `dryRun` | boolean | `false` | Preview without uploading |
+
+**Example prompt:** "Upload a new version of the backup script to core-01."
+
+---
+
+## Containers
+
+### `list_containers` — Read
+
+List container instances with status and resource usage.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum containers to return (1–500) |
+
+**Example prompt:** "What containers are running on edge-01?"
+
+---
+
+### `manage_container` — Write · Destructive
+
+Start, stop, or remove a container by name.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | enum | — | `start` · `stop` · `remove` |
+| `name` | string | — | Container name |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Stop the 'pihole' container on edge-01."

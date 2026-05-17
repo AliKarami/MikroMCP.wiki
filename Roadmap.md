@@ -89,14 +89,14 @@ Milestones are intentionally scoped so each one ships working, testable software
 
 ---
 
-## 🔜 v0.8 — Change Safety & Rollback
+## ✅ v0.8 — Change Safety & Rollback
 
 **Goal:** Move "backup before write" and `plan/apply` here, where identity and audit already exist to make them meaningful.
 
 - **Snapshot engine** — capture the full state of a RouterOS section (firewall chain, routing table, IP addresses, DHCP config) before any write
 - **Before/after diff normalization** — structured diff of RouterOS payloads using the same field-normalization logic as idempotency checks
-- **Write journal** — append-only record of every write with the before-snapshot path and enough metadata for rollback
-- **`plan_changes`, `apply_plan`, `rollback_change`** — dry-run a set of writes against a live snapshot, apply with confirmation, roll back by ID
+- **Write journal** — append-only record of every write with the before-snapshot path and enough metadata for rollback; `apply_plan` writes a per-step journal entry with its own snapshot so each step is independently rollback-able
+- **`plan_changes`, `apply_plan`, `rollback_change`** — dry-run a set of writes against a live snapshot, apply with per-step journaling, roll back any step by its journal ID
 - **Maintenance-window guardrails** — block disruptive actions (reboot, firewall flush, route removal) outside a declared window
 
 ---

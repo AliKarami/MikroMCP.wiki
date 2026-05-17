@@ -1,6 +1,6 @@
 # Available Tools
 
-All 51 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
+All 54 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
 
 Read tools are safe to call freely — they carry auto-retry with exponential backoff. Write tools are idempotent unless noted, and all write tools support `dryRun: true` to preview changes without applying them.
 
@@ -851,3 +851,111 @@ Start, stop, or remove a container by name.
 | `dryRun` | boolean | `false` | Preview without applying |
 
 **Example prompt:** "Stop the 'pihole' container on edge-01."
+
+---
+
+## Change Management
+
+> **Requires `MIKROMCP_DATA_DIR`** (defaults to `data/`). Snapshots are stored at `$MIKROMCP_DATA_DIR/snapshots/<routerId>/` and the write journal at `$MIKROMCP_DATA_DIR/write-journal.ndjson`.
+
+### `plan_changes` — Read (dry-run only)
+
+Preview a sequence of write operations without applying them. Each step is executed with `dryRun=true` against the live router state. Returns the current state of every affected RouterOS path plus the predicted action for each step. No writes are made and no journal entries are created.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `steps` | array | — | Ordered list of up to 10 steps to preview (see step schema below) |
+
+**Step schema** (each item in `steps`):
+
+| Field | Type | Description |
+|---|---|---|
+| `tool` | string | Name of the MikroMCP tool to invoke (e.g. `manage_dns_entry`) |
+| `params` | object | Tool parameters — `dryRun` is injected automatically; do not include it |
+
+**Example prompt:** "Show me what would happen if I added a DNS entry for qa-test.local and a static route to 10.99.0.0/24 on core-01, without making any changes."
+
+**Example arguments:**
+```json
+{
+  "routerId": "core-01",
+  "steps": [
+    {
+      "tool": "manage_dns_entry",
+      "params": {"action": "add", "name": "qa-test.local", "address": "10.0.99.1", "type": "A"}
+    },
+    {
+      "tool": "manage_route",
+      "params": {"action": "add", "dstAddress": "10.99.0.0/24", "gateway": "10.0.0.1"}
+    }
+  ]
+}
+```
+
+---
+
+### `apply_plan` — Write · Destructive
+
+Execute a sequence of write operations in order. Stops on the first failure — steps after the failed step are not run. Each step gets its own before-snapshot and journal entry, so every step is independently rollback-able via `rollback_change`. Returns a `journalId` per step in the response.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `steps` | array | — | Ordered list of up to 10 steps to apply (same schema as `plan_changes`) |
+| `confirmationToken` | string | — | Required for non-admin identities (same two-step flow as other destructive tools) |
+
+**Example prompt:** "Add a DNS entry for qa-v08.local and a static route to 10.99.0.0/24 on core-01."
+
+**Example arguments:**
+```json
+{
+  "routerId": "core-01",
+  "steps": [
+    {
+      "tool": "manage_dns_entry",
+      "params": {"action": "add", "name": "qa-v08.local", "address": "10.0.99.2", "type": "A"}
+    },
+    {
+      "tool": "manage_route",
+      "params": {"action": "add", "dstAddress": "10.99.0.0/24", "gateway": "10.0.0.1"}
+    }
+  ]
+}
+```
+
+The response includes `steps[*].journalId` for each completed step — pass any of these to `rollback_change` to undo that specific step.
+
+---
+
+### `rollback_change` — Write · Destructive
+
+Restore the RouterOS state to what it was before a specific write, identified by its journal ID. Reads the before-snapshot from disk, computes a diff against the live router state, and applies the reverse operations (`toCreate`, `toUpdate`, `toRemove`). Use `dryRun: true` first to preview the restore plan.
+
+> **Note:** Rollback is point-in-time — it restores the snapshot state exactly. If other changes were made after the snapshotted write (e.g. a second `apply_plan` step), those will also be reverted. Roll back steps in reverse order to undo a multi-step plan cleanly.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `journalId` | string | — | Journal entry ID from `write-journal.ndjson` (returned by write tools and `apply_plan`) |
+| `dryRun` | boolean | `false` | Preview the restore plan without applying changes |
+
+**Example prompt:** "Show me what rolling back journal entry abc123 on core-01 would do, without applying it."
+
+**Example arguments (dry-run):**
+```json
+{
+  "routerId": "core-01",
+  "journalId": "UF_1LANuST5HSjvvbY_tK",
+  "dryRun": true
+}
+```
+
+**Example arguments (live rollback):**
+```json
+{
+  "routerId": "core-01",
+  "journalId": "UF_1LANuST5HSjvvbY_tK",
+  "dryRun": false
+}
+```

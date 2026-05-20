@@ -1,6 +1,6 @@
 # Available Tools
 
-All 54 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
+All 77 tools exposed by MikroMCP. Every tool requires a `routerId` parameter (string) that matches an entry in your `config/routers.yaml`.
 
 Read tools are safe to call freely — they carry auto-retry with exponential backoff. Write tools are idempotent unless noted, and all write tools support `dryRun: true` to preview changes without applying them.
 
@@ -82,6 +82,197 @@ Execute an arbitrary RouterOS console command via SSH. Protected by a configurab
 
 ---
 
+## Packages
+
+### `list_packages` — Read
+
+List installed RouterOS packages with version and enabled status.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by exact package name |
+
+**Example prompt:** "Which packages are installed on core-01 and are any disabled?"
+
+---
+
+### `manage_package` — Write · Idempotent
+
+Enable or disable a RouterOS package. Changes take effect only after a router reboot — use `reboot` to apply. No-op if already in the target state.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `enable` \| `disable` | — | Operation to perform |
+| `name` | string | — | Package name |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Disable the `ipv6` package on edge-01, then reboot."
+
+---
+
+## Scripts
+
+### `list_scripts` — Read
+
+List RouterOS scripts with optional name filter.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by script name (substring match) |
+
+**Example prompt:** "List all scripts on core-01 that have 'backup' in the name."
+
+---
+
+### `manage_script` — Write · Idempotent
+
+Add, update, or remove a RouterOS script. `add` throws `CONFLICT` if a script with the same name already exists; `update` throws `NOT_FOUND` if it does not.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `update` \| `remove` | — | Operation to perform |
+| `name` | string | — | Script name (idempotency key) |
+| `source` | string | — | Script body (required for `add` and `update`) |
+| `comment` | string | — | Optional comment |
+| `dontRequirePermissions` | boolean | — | Allow script to run without elevated permissions |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Create a script named 'daily-log-clear' on core-01 that clears the system log."
+
+---
+
+### `run_script` — Write
+
+Execute a named RouterOS script. Fire-and-forget — the script runs asynchronously and output is written to the router system log. Use `get_log` after calling this tool to see results.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Name of the script to execute |
+
+**Example prompt:** "Run the 'daily-log-clear' script on core-01 and show me the resulting log entries."
+
+---
+
+## Scheduler
+
+### `list_scheduled_jobs` — Read
+
+List RouterOS scheduler entries with next-run time, interval, and disabled state.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by exact job name |
+
+**Example prompt:** "Show all scheduled jobs on core-01."
+
+---
+
+### `manage_scheduled_job` — Write · Idempotent
+
+Add, update, remove, enable, or disable a RouterOS scheduler entry. `add` throws `CONFLICT` if the name already exists; `update` throws `NOT_FOUND` if it does not.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `update` \| `remove` \| `enable` \| `disable` | — | Operation to perform |
+| `name` | string | — | Job name (idempotency key) |
+| `onEvent` | string | — | Script name or inline command to run (required on `add`) |
+| `startDate` | string | — | Start date (e.g. `jan/01/2000`) |
+| `startTime` | string | — | Start time (e.g. `00:00:00`) |
+| `interval` | string | — | Run interval (e.g. `00:05:00` for every 5 minutes) |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Schedule the 'daily-log-clear' script to run every day at 03:00 on core-01."
+
+---
+
+## Files
+
+### `list_files` — Read
+
+List files on a MikroTik router filesystem. Supports filtering by name and type.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Filter by file name (substring match) |
+| `type` | string | — | Filter by file type (e.g. `script`, `backup`, `package`) |
+
+**Example prompt:** "List all backup files on core-01."
+
+---
+
+### `get_file_content` — Read
+
+Read a text file's contents from a MikroTik router. Only suitable for text files — binary files will return garbled content.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Exact file name on the router (e.g. `flash/script.rsc`) |
+
+**Example prompt:** "Show me the contents of flash/my-script.rsc on core-01."
+
+---
+
+### `upload_file` — Write
+
+Upload a text file to a MikroTik router over FTP. Overwrites if the file already exists.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `name` | string | — | Target filename on the router (e.g. `flash/my-script.rsc`) |
+| `content` | string | — | File content to upload (text only) |
+| `dryRun` | boolean | `false` | Validate FTP connectivity without writing the file |
+
+**Requires `ftp` policy** on the RouterOS user group.
+
+**Example prompt:** "Upload this RouterOS script to core-01 as flash/my-script.rsc."
+
+---
+
+## Containers
+
+### `list_containers` — Read
+
+List RouterOS containers with image, status, and resource usage.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "List all containers running on core-01."
+
+---
+
+### `manage_container` — Write · Idempotent
+
+Create, start, stop, or remove a RouterOS container. Idempotent by `name`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `create` \| `start` \| `stop` \| `remove` | — | Operation to perform |
+| `name` | string | — | Container name (idempotency key) |
+| `image` | string | — | Container image (required for `create`, e.g. `nginx:latest`) |
+| `interface` | string | — | Container network interface (required for `create`) |
+| `envs` | string | — | Environment variables as RouterOS-format string |
+| `mounts` | string | — | Volume mounts as RouterOS-format string |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Stop the container named 'mon-agent' on core-01."
+
+---
+
 ## Interfaces
 
 ### `list_interfaces` — Read
@@ -118,199 +309,6 @@ Create a VLAN sub-interface. Returns `already_exists` if a VLAN with the same ID
 
 ---
 
-## IP Addresses
-
-### `manage_ip_address` — Write · Idempotent
-
-Add, update, or remove an IP address on an interface.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `action` | `add` \| `remove` \| `update` | — | Operation to perform |
-| `address` | string | — | IP address in CIDR notation (e.g. `192.168.1.1/24`) |
-| `interface` | string | — | Interface name |
-| `network` | string | — | Network address (auto-calculated if omitted) |
-| `comment` | string | — | Optional comment |
-| `dryRun` | boolean | `false` | Preview without applying |
-
-**Example prompt:** "Add 10.0.0.1/24 to ether2 on core-01."
-
----
-
-## DHCP
-
-### `list_dhcp_leases` — Read
-
-List DHCP leases with optional filtering.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `server` | string | — | Filter by DHCP server name |
-| `status` | `bound` \| `waiting` \| `offered` | — | Filter by lease status |
-| `macAddress` | string | — | Filter by client MAC address |
-| `limit` | integer | `100` | Results per page (1–500) |
-| `offset` | integer | `0` | Pagination offset |
-
-**Example prompt:** "Show active DHCP leases on edge-01, filtered to MAC aa:bb:cc:dd:ee:ff."
-
----
-
-## Routing
-
-### `list_routes` — Read
-
-List the routing table with optional filtering.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `activeOnly` | boolean | `false` | Only return active routes |
-| `staticOnly` | boolean | `false` | Only return static routes |
-| `routingTable` | string | — | Filter by routing table name |
-| `limit` | integer | `100` | Results per page (1–500) |
-| `offset` | integer | `0` | Pagination offset |
-
-**Example prompt:** "Show me the active routes on core-01."
-
----
-
-### `manage_route` — Write · Idempotent
-
-Add or remove a static route. Plain IP addresses without a prefix are auto-converted to `/32`.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `action` | `add` \| `remove` | — | Operation to perform |
-| `dstAddress` | string | — | Destination network in CIDR (e.g. `10.0.0.0/8`); plain IP becomes `/32` |
-| `gateway` | string | — | Next-hop gateway IP |
-| `routingTable` | string | `main` | Routing table name |
-| `distance` | integer | `1` | Administrative distance |
-| `comment` | string | — | Optional comment |
-| `dryRun` | boolean | `false` | Preview without applying |
-
-**Example prompt:** "Add a static route for 10.10.0.0/16 via 192.168.1.254 on core-01."
-
----
-
-## Firewall
-
-### `list_firewall_rules` — Read
-
-List firewall rules in evaluation order.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `table` | `filter` \| `nat` \| `mangle` | `filter` | Firewall table |
-| `chain` | string | — | Filter by chain name |
-| `limit` | integer | `100` | Results per page (1–500) |
-| `offset` | integer | `0` | Pagination offset |
-
-**Example prompt:** "Show me all forward chain rules on core-01."
-
----
-
-### `manage_firewall_rule` — Write · Idempotent
-
-Add, remove, disable, or enable a firewall rule. Uses `comment` as the idempotency key — rules with the same comment are treated as the same rule. Throws `CONFLICT` if a rule with the same comment exists but with different port or interface config.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `action` | `add` \| `remove` \| `disable` \| `enable` | — | Operation to perform |
-| `table` | `filter` \| `nat` | `filter` | Firewall table |
-| `chain` | string | — | Chain name (e.g. `input`, `forward`, `output`, `srcnat`) |
-| `comment` | string | — | **Idempotency key** — required for all actions |
-| `ruleAction` | string | — | RouterOS action (e.g. `accept`, `drop`, `masquerade`) |
-| `srcAddress` | string | — | Source IP or CIDR |
-| `dstAddress` | string | — | Destination IP or CIDR |
-| `srcPort` | string | — | Source port or range (e.g. `80`, `8000-9000`) |
-| `dstPort` | string | — | Destination port or range |
-| `protocol` | string | — | Protocol (`tcp`, `udp`, `icmp`, etc.) |
-| `inInterface` | string | — | Incoming interface |
-| `outInterface` | string | — | Outgoing interface |
-| `position` | integer | — | Rule position (0-based); appended if omitted |
-| `dryRun` | boolean | `false` | Preview without applying |
-
-**Example prompt:** "Add a drop rule for 1.2.3.4 on the input chain of core-01, comment it 'block-attacker'."
-
----
-
-## Diagnostics
-
-> **SSH policy required.** `ping`, `traceroute`, `torch`, and `run_command` connect via SSH because RouterOS 7.x REST API returns a permission error for tool commands regardless of user policy. The RouterOS user must have the `ssh` policy in its group in addition to the standard policies.
->
-> **`torch` also requires the `sniff` policy.** RouterOS enforces packet-capture permissions separately; without `sniff` the torch command returns a permission error even over SSH.
-
-### `ping` — Read
-
-Send ICMP echo requests from the router to a target. 100% packet loss is a valid result, not an error.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `address` | string | — | Target IP address or hostname |
-| `count` | integer | `4` | Number of ICMP echo requests (1–20) |
-| `size` | integer | `56` | Packet size in bytes (14–65535) |
-| `routingTable` | string | — | Routing table to use for the ping |
-
-**Example prompt:** "Ping 8.8.8.8 from core-01 with 10 packets."
-
----
-
-### `traceroute` — Read
-
-Trace the network path from the router to a destination. Timeouts and partial hops are valid results.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `address` | string | — | Target IP address or hostname |
-| `count` | integer | `3` | Probes per hop (1–5) |
-| `maxHops` | integer | `15` | Maximum number of hops (1–30) |
-
-**Example prompt:** "Traceroute to 1.1.1.1 from edge-01."
-
----
-
-### `torch` — Read
-
-Capture a real-time traffic snapshot on an interface. The call blocks for `duration` seconds, then returns the top flows by bytes.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `interface` | string | — | Interface name (e.g. `ether1`, `bridge1`) |
-| `duration` | integer | `5` | Capture duration in seconds (1–30) |
-| `srcAddress` | string | — | Filter flows by source IP |
-| `dstAddress` | string | — | Filter flows by destination IP |
-
-**Requires `ssh` and `sniff` policies** on the RouterOS user group.
-
-**Example prompt:** "Show me the top traffic flows on ether1 of core-01 for 10 seconds."
-
----
-
-### `get_log` — Read
-
-Read and filter the system log. Client-side filtering by topic, message prefix, and time window. Entries with unparseable timestamps are included conservatively.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum entries to return (1–500) |
-| `offset` | integer | `0` | Pagination offset |
-| `topics` | string[] | — | Include entries whose topics field contains any of these strings (e.g. `["firewall", "dhcp"]`) |
-| `prefix` | string | — | Substring match against log message |
-| `sinceMinutes` | integer | — | Only return entries from the last N minutes (1–1440) |
-
-**Example prompt:** "Show me firewall log entries from the last 30 minutes on core-01."
-
----
-
 ## Bridge
 
 ### `list_bridges` — Read
@@ -329,7 +327,7 @@ List bridge interfaces and their port members.
 
 ### `manage_bridge` — Write · Idempotent
 
-Create or remove a bridge interface. Returns `already_exists` if the bridge already exists with the same name.
+Create or remove a bridge interface. Returns `already_exists` if the bridge already exists.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -346,7 +344,7 @@ Create or remove a bridge interface. Returns `already_exists` if the bridge alre
 
 ### `manage_bridge_port` — Write · Idempotent
 
-Add or remove an interface as a bridge port. Returns `already_exists` if the interface is already a member of the bridge.
+Add or remove an interface as a bridge port. Returns `already_exists` if the interface is already a member.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -362,7 +360,7 @@ Add or remove an interface as a bridge port. Returns `already_exists` if the int
 
 ## WiFi / Wireless
 
-> Path is version-aware: `/interface/wifi` on RouterOS 7.x, `/interface/wireless` on older versions.
+> Path is version-aware: `/interface/wifi` on RouterOS 7.13+, `/interface/wireless` on older versions.
 
 ### `list_wifi_interfaces` — Read
 
@@ -395,7 +393,7 @@ List currently connected WiFi stations with signal strength and transfer rates.
 
 ### `manage_wifi_interface` — Write · Idempotent
 
-Enable, disable, or change SSID on a WiFi interface. Returns `no_change` if the interface already has the requested configuration. At least one of `disabled` or `ssid` must be provided.
+Enable, disable, or change SSID on a WiFi interface. Returns `no_change` if already in the requested state. At least one of `disabled` or `ssid` must be provided.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -459,6 +457,26 @@ Add or remove a WireGuard peer. Idempotent by public key: `add` returns `already
 
 ---
 
+## IP Addresses
+
+### `manage_ip_address` — Write · Idempotent
+
+Add, update, or remove an IP address on an interface.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `update` | — | Operation to perform |
+| `address` | string | — | IP address in CIDR notation (e.g. `192.168.1.1/24`) |
+| `interface` | string | — | Interface name |
+| `network` | string | — | Network address (auto-calculated if omitted) |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add 10.0.0.1/24 to ether2 on core-01."
+
+---
+
 ## DNS
 
 ### `list_dns_entries` — Read
@@ -479,7 +497,7 @@ List static DNS entries with optional filtering by hostname and record type.
 
 ### `manage_dns_entry` — Write · Idempotent
 
-Add or remove a static DNS entry. Idempotent by name+type: `add` returns `already_exists` if the same record already exists.
+Add or remove a static DNS entry. Idempotent by name+type.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -511,75 +529,124 @@ Read DNS resolver configuration: upstream servers, cache size, cache TTL, and wh
 
 ---
 
-## Firewall Mangle
+## DHCP
 
-### `list_mangle_rules` — Read
+### `list_dhcp_leases` — Read
 
-List mangle rules in evaluation order, with optional chain and action filters.
+List DHCP leases with optional filtering.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `chain` | string | — | Filter by chain (e.g. `prerouting`, `forward`) |
-| `action` | string | — | Filter by action (e.g. `mark-packet`, `mark-routing`) |
-| `limit` | integer | `100` | Maximum rules to return (1–500) |
+| `server` | string | — | Filter by DHCP server name |
+| `status` | `bound` \| `waiting` \| `offered` | — | Filter by lease status |
+| `macAddress` | string | — | Filter by client MAC address |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
 
-**Example prompt:** "Show me all mangle rules on edge-01 in the prerouting chain."
+**Example prompt:** "Show active DHCP leases on edge-01, filtered to MAC aa:bb:cc:dd:ee:ff."
 
 ---
 
-### `manage_mangle_rule` — Write · Destructive
+### `list_dhcp_servers` — Read
 
-Add, remove, enable, or disable a mangle rule. The `comment` field is the idempotency key — add uses it to detect existing rules; remove/enable/disable look up by comment.
+List DHCP server instances with their interface, address pool, and enabled status.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `add` · `remove` · `enable` · `disable` |
-| `chain` | string | — | Mangle chain (required for `add`) |
-| `mangleAction` | string | — | RouterOS action e.g. `mark-routing` (required for `add`) |
-| `comment` | string | — | Idempotency key; required for all actions |
-| `srcAddress` | string | — | Source IP/CIDR |
-| `dstAddress` | string | — | Destination IP/CIDR |
-| `newRoutingMark` | string | — | Routing mark to apply |
-| `passthrough` | boolean | — | Whether to continue evaluating rules after match |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "Show all DHCP servers on core-01."
+
+---
+
+### `manage_dhcp_server` — Write · Idempotent
+
+Add, remove, enable, or disable a DHCP server instance. Idempotent by `name`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `update` | — | Operation to perform |
+| `name` | string | — | Server name (idempotency key) |
+| `interface` | string | — | Interface the server listens on |
+| `addressPool` | string | — | Address pool name |
+| `leaseTime` | string | — | Lease duration (e.g. `1d`, `00:10:00`) |
+| `disabled` | boolean | `false` | Create the server in disabled state |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Add a mangle rule on edge-01 to mark traffic from 10.0.1.0/24 with routing mark 'isp2'."
+**Example prompt:** "Add a DHCP server on ether2 of core-01 using pool lan-pool."
 
 ---
 
-## Firewall Address Lists
+### `list_dhcp_pools` — Read
 
-### `list_address_list_entries` — Read
-
-List entries across all firewall address lists, with optional filters.
+List DHCP address pools and their IP ranges.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `listName` | string | — | Filter by address list name |
-| `address` | string | — | Filter by IP/CIDR |
-| `limit` | integer | `100` | Maximum entries to return (1–500) |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
 
-**Example prompt:** "What addresses are in the blocklist on core-01?"
+**Example prompt:** "Show all IP pools on core-01."
 
 ---
 
-### `manage_address_list_entry` — Write · Destructive
+### `manage_dhcp_pool` — Write · Idempotent
 
-Add or remove an entry in a firewall address list. Idempotent by list+address — adding an existing entry returns `already_exists`.
+Add or remove an IP address pool. Idempotent by `name`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `add` · `remove` |
-| `listName` | string | — | Address list name |
-| `address` | string | — | IP address or CIDR to add/remove |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `name` | string | — | Pool name (idempotency key) |
+| `ranges` | string | — | IP range(s) (e.g. `192.168.1.100-192.168.1.200`) |
 | `comment` | string | — | Optional comment |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Add 203.0.113.45 to the blocklist on edge-01."
+**Example prompt:** "Create an IP pool named lan-pool with range 192.168.1.100–192.168.1.200 on core-01."
+
+---
+
+## Routing
+
+### `list_routes` — Read
+
+List the routing table with optional filtering.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `activeOnly` | boolean | `false` | Only return active routes |
+| `staticOnly` | boolean | `false` | Only return static routes |
+| `routingTable` | string | — | Filter by routing table name |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "Show me the active routes on core-01."
+
+---
+
+### `manage_route` — Write · Idempotent
+
+Add or remove a static route. Plain IP addresses without a prefix are auto-converted to `/32`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `dstAddress` | string | — | Destination network in CIDR (e.g. `10.0.0.0/8`); plain IP becomes `/32` |
+| `gateway` | string | — | Next-hop gateway IP |
+| `routingTable` | string | `main` | Routing table name |
+| `distance` | integer | `1` | Administrative distance |
+| `comment` | string | — | Optional comment |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a static route for 10.10.0.0/16 via 192.168.1.254 on core-01."
 
 ---
 
@@ -587,375 +654,650 @@ Add or remove an entry in a firewall address list. Idempotent by list+address �
 
 ### `list_routing_rules` — Read
 
-List routing rules in evaluation order.
+List policy routing rules in evaluation order. Supports filtering by table and disabled state.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum rules to return (1–500) |
+| `table` | string | — | Filter by routing table name |
+| `disabled` | boolean | — | Filter by disabled state |
 
-**Example prompt:** "Show the routing rules on core-01."
+**Example prompt:** "Show all policy routing rules on core-01."
 
 ---
 
-### `manage_routing_rule` — Write · Destructive
+### `manage_routing_rule` — Write · Idempotent
 
-Add, remove, enable, or disable a routing rule. Idempotent by composite key (src-address + dst-address + routing-table).
+Add, remove, enable, or disable a policy routing rule. Idempotent by the composite key `srcAddress + dstAddress + interface + table`. At least one of `srcAddress`, `dstAddress`, or `interface` is required on `add`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `add` · `remove` · `enable` · `disable` |
-| `routingTable` | string | — | Target routing table name |
-| `srcAddress` | string | — | Source IP/CIDR (required for `add`) |
-| `dstAddress` | string | — | Destination IP/CIDR |
-| `interface` | string | — | Incoming interface filter |
+| `action` | `add` \| `remove` \| `enable` \| `disable` | — | Operation to perform |
+| `table` | string | — | Routing table name (required for all actions) |
+| `srcAddress` | string | — | Source CIDR to match |
+| `dstAddress` | string | — | Destination CIDR to match |
+| `interface` | string | — | Incoming interface to match |
+| `priority` | integer | — | Rule priority (0–4294967295) |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Add a routing rule on edge-01 to send traffic from 10.10.0.0/16 via the isp2 table."
+**Example prompt:** "Add a policy routing rule that sends traffic from 10.10.0.0/24 to the 'vpn' routing table on core-01."
 
 ---
 
 ### `list_routing_tables` — Read
 
-List custom routing tables configured on the router.
+List custom routing tables.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
 
-**Example prompt:** "What custom routing tables are configured on edge-01?"
+**Example prompt:** "What custom routing tables are defined on core-01?"
 
 ---
 
-### `manage_routing_table` — Write · Destructive
+### `manage_routing_table` — Write · Idempotent
 
-Create or remove a custom routing table. Idempotent by name.
+Create or remove a custom routing table. Idempotent by `name`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `add` · `remove` |
-| `name` | string | — | Routing table name |
-| `fib` | boolean | `false` | Whether to create an FIB table |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `name` | string | — | Routing table name (idempotency key) |
+| `fib` | boolean | `false` | Whether to sync this table with the FIB |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Create a routing table named 'isp2' on edge-01."
+**Example prompt:** "Create a routing table named 'vpn' on core-01."
 
 ---
 
-## Routing Protocols
+## Routing Protocols (read-only)
 
 ### `list_bgp_peers` — Read
 
-List BGP peer sessions with state, prefix counts, and uptime. Requires RouterOS 7+.
+List BGP sessions with state, remote AS, prefix counts, and uptime. RouterOS 7+ only.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum peers to return (1–500) |
+| `state` | string | — | Filter by session state (e.g. `established`, `active`, `idle`) |
 
-**Example prompt:** "Show me BGP peer status on core-01."
+**Example prompt:** "Show all BGP sessions on core-01 — are any not established?"
 
 ---
 
 ### `list_ospf_neighbors` — Read
 
-List OSPF neighbor adjacencies and their state. Requires RouterOS 7+.
+List OSPF neighbors with state, interface, DR/BDR, and uptime. RouterOS 7+ only.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum neighbors to return (1–500) |
+| `state` | string | — | Filter by neighbor state (e.g. `full`, `2-way`, `init`) |
 
-**Example prompt:** "Are all OSPF neighbors on core-01 in Full state?"
+**Example prompt:** "Show OSPF neighbors on core-01 — any stuck in 2-way state?"
 
 ---
 
-## Scripts
+## Firewall
 
-### `list_scripts` — Read
+### `list_firewall_rules` — Read
 
-List RouterOS scripts with name, owner, and last-run time.
+List firewall rules in evaluation order.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum scripts to return (1–500) |
+| `table` | `filter` \| `nat` \| `mangle` | `filter` | Firewall table |
+| `chain` | string | — | Filter by chain name |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
 
-**Example prompt:** "What scripts are configured on core-01?"
+**Example prompt:** "Show me all forward chain rules on core-01."
 
 ---
 
-### `manage_script` — Write · Idempotent
+### `manage_firewall_rule` — Write · Idempotent
 
-Create, update, or remove a RouterOS script. Idempotent by name — create updates an existing script if the source differs.
+Add, remove, disable, or enable a firewall rule. Uses `comment` as the idempotency key. Throws `CONFLICT` if a rule with the same comment exists but with different port or interface config.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `create` · `remove` |
-| `name` | string | — | Script name |
-| `source` | string | — | Script source code (required for `create`) |
+| `action` | `add` \| `remove` \| `disable` \| `enable` | — | Operation to perform |
+| `table` | `filter` \| `nat` | `filter` | Firewall table |
+| `chain` | string | — | Chain name (e.g. `input`, `forward`, `output`, `srcnat`) |
+| `comment` | string | — | **Idempotency key** — required for all actions |
+| `ruleAction` | string | — | RouterOS action (e.g. `accept`, `drop`, `masquerade`) |
+| `srcAddress` | string | — | Source IP or CIDR |
+| `dstAddress` | string | — | Destination IP or CIDR |
+| `srcPort` | string | — | Source port or range (e.g. `80`, `8000-9000`) |
+| `dstPort` | string | — | Destination port or range |
+| `protocol` | string | — | Protocol (`tcp`, `udp`, `icmp`, etc.) |
+| `inInterface` | string | — | Incoming interface |
+| `outInterface` | string | — | Outgoing interface |
+| `position` | integer | — | Rule position (0-based); appended if omitted |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a drop rule for 1.2.3.4 on the input chain of core-01, comment it 'block-attacker'."
+
+---
+
+## Mangle Rules
+
+### `list_mangle_rules` — Read
+
+List firewall mangle rules in evaluation order. Supports filtering by chain, action, and disabled state.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `chain` | string | — | Filter by chain (e.g. `prerouting`, `forward`, `postrouting`) |
+| `action` | string | — | Filter by mangle action (e.g. `mark-routing`, `mark-connection`) |
+| `disabled` | boolean | — | Filter by disabled state |
+
+**Example prompt:** "Show all mangle rules that set a routing mark on core-01."
+
+---
+
+### `manage_mangle_rule` — Write · Idempotent
+
+Add, remove, enable, or disable a mangle rule. Uses `comment` as the idempotency key. Throws `CONFLICT` if a rule with the same comment exists but with different chain or match config.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `enable` \| `disable` | — | Operation to perform |
+| `comment` | string | — | **Idempotency key** — required for all actions |
+| `chain` | string | — | Mangle chain (required on `add`): `prerouting`, `input`, `forward`, `output`, `postrouting` |
+| `srcAddress` | string | — | Source IP/CIDR to match |
+| `dstAddress` | string | — | Destination IP/CIDR to match |
+| `srcAddressList` | string | — | Source address list name to match |
+| `dstAddressList` | string | — | Destination address list name to match |
+| `protocol` | string | — | Protocol to match (e.g. `tcp`, `udp`) |
+| `srcPort` | string | — | Source port or range |
+| `dstPort` | string | — | Destination port or range |
+| `inInterface` | string | — | Incoming interface to match |
+| `outInterface` | string | — | Outgoing interface to match |
+| `newRoutingMark` | string | — | Routing mark to set |
+| `newConnectionMark` | string | — | Connection mark to set |
+| `newDscpValue` | integer | — | DSCP value to set (0–63) |
+| `passthrough` | boolean | — | Whether to continue matching subsequent rules |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a mangle rule on core-01 that marks traffic from 10.10.0.0/24 with routing-mark 'vpn' in the prerouting chain."
+
+---
+
+## Address Lists
+
+### `list_address_list_entries` — Read
+
+List firewall address list entries. Supports filtering by list name and address.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `list` | string | — | Filter by address list name |
+| `address` | string | — | Filter by address (IP or CIDR) |
+
+**Example prompt:** "Show all entries in the 'blocked-ips' address list on core-01."
+
+---
+
+### `manage_address_list_entry` — Write · Idempotent
+
+Add or remove a firewall address list entry. Idempotent by list name + address.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `list` | string | — | Address list name |
+| `address` | string | — | IP address or CIDR to add/remove |
+| `comment` | string | — | Optional comment |
+| `timeout` | string | — | Expiry timeout (e.g. `1d`, `2h30m`) — omit for permanent |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add 203.0.113.5 to the 'blocked-ips' address list on core-01 with a 24-hour timeout."
+
+---
+
+## IPSec / VPN
+
+### `list_ipsec_peers` — Read
+
+List IPSec peer configurations with state and connection status.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "Show all IPSec peers on edge-01 and which ones are established."
+
+---
+
+### `list_ipsec_policies` — Read
+
+List IPSec policy entries (traffic selectors).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "List all IPSec policies on core-01."
+
+---
+
+### `manage_ipsec_peer` — Write · Idempotent
+
+Add or remove an IPSec peer. Idempotent by `name`. Throws `CONFLICT` if the peer exists with different config.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` | — | Operation to perform |
+| `name` | string | — | Peer name (idempotency key) |
+| `address` | string | — | Remote peer IP address |
+| `authMethod` | `pre-shared-key` \| `rsa-signature` | — | Authentication method |
+| `secret` | string | — | Pre-shared key (required for `pre-shared-key`) |
+| `profile` | string | — | IPSec profile name |
 | `comment` | string | — | Optional comment |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Create a script named 'daily-backup' on core-01 that exports the config."
+**Example prompt:** "Add an IPSec peer named vpn-branch on edge-01 to 203.0.113.5 with a pre-shared key."
 
 ---
 
-### `run_script` — Write · Destructive
+## Certificates
 
-Execute a named RouterOS script and capture its output.
+### `list_certificates` — Read
+
+List router certificates with validity, fingerprint, and usage flags.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `name` | string | — | Script name to execute |
-| `dryRun` | boolean | `false` | Verify the script exists without executing |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
 
-**Example prompt:** "Run the 'daily-backup' script on core-01."
+**Example prompt:** "List all certificates on core-01 and show which ones are expiring soon."
 
 ---
 
-## Scheduler
+### `manage_certificate` — Write · Idempotent
 
-### `list_scheduled_jobs` — Read
-
-List scheduled jobs with their interval, next-run time, and run count.
+Trust, untrust, or remove a certificate. Idempotent by `name`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum jobs to return (1–500) |
+| `action` | `trust` \| `untrust` \| `remove` | — | Operation to perform |
+| `name` | string | — | Certificate name (idempotency key) |
+| `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "What scheduled jobs are running on edge-01 and when do they next fire?"
+**Example prompt:** "Remove the expired certificate named old-vpn-cert from edge-01."
 
 ---
 
-### `manage_scheduled_job` — Write · Idempotent
+## Users
 
-Create, update, or remove a scheduled job. Idempotent by name.
+### `list_users` — Read
+
+List RouterOS user accounts with group membership and last-login info.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `create` · `remove` |
-| `name` | string | — | Job name |
-| `onEvent` | string | — | Script or command to run (required for `create`) |
-| `interval` | string | — | Run interval e.g. `1d`, `00:30:00` |
-| `startTime` | string | — | First-run time e.g. `startup`, `00:00:00` |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "Show all users on core-01 and which groups they belong to."
+
+---
+
+### `manage_user` — Write · Idempotent
+
+Add, remove, enable, disable, or change the password of a RouterOS user account. Idempotent by `name`.
+
+> **Required permissions:** The RouterOS credential used by MikroMCP must belong to the `full` group. Accounts in `write` or lower groups will receive HTTP 500 "not enough permissions" from RouterOS when attempting any write operation on `/user`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `enable` \| `disable` \| `set-password` | — | Operation to perform |
+| `name` | string | — | Username (idempotency key) |
+| `group` | string | — | RouterOS group name (required for `add`; e.g. `read`, `write`, `full`) |
+| `password` | string | — | Password (required for `add` and `set-password`) |
+| `address` | string | — | Allowed source address or range |
 | `comment` | string | — | Optional comment |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Schedule the 'daily-backup' script on core-01 to run every day at midnight."
+**Example prompt:** "Add a read-only user named monitor on core-01."
 
 ---
 
-## Packages
+## Queues / QoS
 
-### `list_packages` — Read
+### `list_queues` — Read
 
-List installed packages with version and enabled status.
+List simple queue entries with their targets, limits, and current rates.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
 
-**Example prompt:** "What packages are installed on edge-01 and which ones are disabled?"
+**Example prompt:** "Show all bandwidth queues on edge-01."
 
 ---
 
-### `manage_package` — Write · Idempotent
+### `manage_queue` — Write · Idempotent
 
-Enable or disable an installed package. Changes take effect after reboot.
+Add, update, or remove a simple queue entry. Idempotent by `name`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `action` | enum | — | `enable` · `disable` |
-| `name` | string | — | Package name |
+| `action` | `add` \| `remove` \| `update` | — | Operation to perform |
+| `name` | string | — | Queue name (idempotency key) |
+| `target` | string | — | Target IP address or CIDR |
+| `maxLimit` | string | — | Max rate as `upload/download` (e.g. `10M/10M`) |
+| `comment` | string | — | Optional comment |
+| `disabled` | boolean | `false` | Create or update the queue in disabled state |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Disable the 'ipv6' package on edge-01."
+**Example prompt:** "Limit the device at 192.168.1.50 to 10 Mbps on core-01."
 
 ---
 
-## Files
+## VRRP
 
-### `list_files` — Read
+### `list_vrrp_instances` — Read
 
-List files on the router filesystem.
+List VRRP instances with their virtual IP, priority, and master/backup state.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum files to return (1–500) |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
 
-**Example prompt:** "What files are on core-01's filesystem?"
+**Example prompt:** "Show VRRP instances on core-01 and which is master."
 
 ---
 
-### `get_file_content` — Read
+### `manage_vrrp_instance` — Write · Idempotent
 
-Read the contents of a text file from the router filesystem.
+Add, update, or remove a VRRP instance. Idempotent by `name`.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `path` | string | — | File path on the router |
-
-**Example prompt:** "Show me the contents of backup.rsc on core-01."
-
----
-
-### `upload_file` — Write · Destructive
-
-Upload text content as a file to the router filesystem via FTP.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `path` | string | — | Destination path on the router |
-| `content` | string | — | File content to upload |
-| `dryRun` | boolean | `false` | Preview without uploading |
-
-**Example prompt:** "Upload a new version of the backup script to core-01."
-
----
-
-## Containers
-
-### `list_containers` — Read
-
-List container instances with status and resource usage.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `limit` | integer | `100` | Maximum containers to return (1–500) |
-
-**Example prompt:** "What containers are running on edge-01?"
-
----
-
-### `manage_container` — Write · Destructive
-
-Start, stop, or remove a container by name.
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `routerId` | string | — | Target router |
-| `action` | enum | — | `start` · `stop` · `remove` |
-| `name` | string | — | Container name |
+| `action` | `add` \| `remove` \| `update` | — | Operation to perform |
+| `name` | string | — | VRRP interface name (idempotency key) |
+| `interface` | string | — | Underlying interface |
+| `vrid` | integer | — | Virtual Router ID (1–255) |
+| `priority` | integer | — | VRRP priority (1–254; 255 reserved for master) |
+| `address` | string | — | Virtual IP address |
+| `disabled` | boolean | `false` | Create or update in disabled state |
 | `dryRun` | boolean | `false` | Preview without applying |
 
-**Example prompt:** "Stop the 'pihole' container on edge-01."
+**Example prompt:** "Check the VRRP priority on core-01 and increase it if it's not the master."
+
+---
+
+## SNMP & NTP
+
+### `get_snmp_settings` — Read
+
+Read SNMP configuration: enabled state, community strings, and contact/location info.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "Is SNMP enabled on core-01 and what community string is configured?"
+
+---
+
+### `get_ntp_settings` — Read
+
+Read NTP client configuration: enabled state, primary and secondary server addresses.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+
+**Example prompt:** "What NTP servers is edge-01 using?"
+
+---
+
+## Netwatch
+
+### `list_netwatch_entries` — Read
+
+List Netwatch monitoring entries with their target hosts, probe intervals, and current status.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "Show all Netwatch entries on core-01 and which hosts are currently down."
+
+---
+
+### `manage_netwatch_entry` — Write · Idempotent
+
+Add, update, or remove a Netwatch monitoring entry. Idempotent by `host`.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `action` | `add` \| `remove` \| `update` | — | Operation to perform |
+| `host` | string | — | Target IP address or hostname (idempotency key) |
+| `interval` | string | — | Probe interval (e.g. `00:00:10`) |
+| `upScript` | string | — | Script to run when host comes up |
+| `downScript` | string | — | Script to run when host goes down |
+| `comment` | string | — | Optional comment |
+| `disabled` | boolean | `false` | Create or update in disabled state |
+| `dryRun` | boolean | `false` | Preview without applying |
+
+**Example prompt:** "Add a Netwatch entry for 8.8.8.8 on core-01 with a 30-second probe interval."
+
+---
+
+## Discovery & ARP
+
+### `list_neighbors` — Read
+
+List LLDP/CDP/MNDP neighbor discovery entries. Shows neighbor hostname, interface, platform, and IP.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `interface` | string | — | Filter by local interface name |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "What neighbors can core-01 see via LLDP?"
+
+---
+
+### `list_arp_entries` — Read
+
+List ARP table entries with IP address, MAC, interface, and status.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `interface` | string | — | Filter by interface name |
+| `macAddress` | string | — | Filter by MAC address |
+| `limit` | integer | `100` | Results per page (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+
+**Example prompt:** "Show the ARP table on edge-01 for the ether2 interface."
+
+---
+
+## Diagnostics
+
+> **SSH policy required.** `ping`, `traceroute`, `torch`, and `run_command` connect via SSH because the RouterOS 7.x REST API returns a permission error for tool commands regardless of user policy. The RouterOS user must have the `ssh` policy in its group in addition to the standard policies.
+>
+> **`torch` also requires the `sniff` policy.** RouterOS enforces packet-capture permissions separately.
+
+### `ping` — Read
+
+Send ICMP echo requests from the router to a target. 100% packet loss is a valid result, not an error.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `address` | string | — | Target IP address or hostname |
+| `count` | integer | `4` | Number of ICMP echo requests (1–20) |
+| `size` | integer | `56` | Packet size in bytes (14–65535) |
+| `routingTable` | string | — | Routing table to use for the ping |
+
+**Example prompt:** "Ping 8.8.8.8 from core-01 with 10 packets."
+
+---
+
+### `traceroute` — Read
+
+Trace the network path from the router to a destination. Timeouts and partial hops are valid results.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `address` | string | — | Target IP address or hostname |
+| `count` | integer | `3` | Probes per hop (1–5) |
+| `maxHops` | integer | `15` | Maximum number of hops (1–30) |
+
+**Example prompt:** "Traceroute to 1.1.1.1 from edge-01."
+
+---
+
+### `torch` — Read
+
+Capture a real-time traffic snapshot on an interface. The call blocks for `duration` seconds, then returns the top flows by bytes.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `interface` | string | — | Interface name (e.g. `ether1`, `bridge1`) |
+| `duration` | integer | `5` | Capture duration in seconds (1–30) |
+| `srcAddress` | string | — | Filter flows by source IP |
+| `dstAddress` | string | — | Filter flows by destination IP |
+
+**Requires `ssh` and `sniff` policies** on the RouterOS user group.
+
+**Example prompt:** "Show me the top traffic flows on ether1 of core-01 for 10 seconds."
+
+---
+
+### `get_log` — Read
+
+Read and filter the system log. Client-side filtering by topic, message prefix, and time window.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerId` | string | — | Target router |
+| `limit` | integer | `100` | Maximum entries to return (1–500) |
+| `offset` | integer | `0` | Pagination offset |
+| `topics` | string[] | — | Include entries whose topics field contains any of these strings (e.g. `["firewall", "dhcp"]`) |
+| `prefix` | string | — | Substring match against log message |
+| `sinceMinutes` | integer | — | Only return entries from the last N minutes (1–1440) |
+
+**Example prompt:** "Show me firewall log entries from the last 30 minutes on core-01."
 
 ---
 
 ## Change Management
 
-> **Requires `MIKROMCP_DATA_DIR`** (defaults to `data/`). Snapshots are stored at `$MIKROMCP_DATA_DIR/snapshots/<routerId>/` and the write journal at `$MIKROMCP_DATA_DIR/write-journal.ndjson`.
+These tools work together as a workflow: `plan_changes` → `apply_plan` → `rollback_change` (if needed).
 
-### `plan_changes` — Read (dry-run only)
+### `plan_changes` — Write (preview only)
 
-Preview a sequence of write operations without applying them. Each step is executed with `dryRun=true` against the live router state. Returns the current state of every affected RouterOS path plus the predicted action for each step. No writes are made and no journal entries are created.
+Preview a sequence of write operations without applying them. Each step is run with `dryRun=true` against live router state, so the preview reflects actual current config. Use `apply_plan` to execute the same steps for real.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `steps` | array | — | Ordered list of up to 10 steps to preview (see step schema below) |
+| `steps` | object[] | — | Ordered list of operations to preview (1–10 steps) |
+| `steps[].tool` | string | — | Name of the MikroMCP tool to invoke |
+| `steps[].params` | object | — | Tool parameters (omit `routerId` and `dryRun` — injected automatically) |
 
-**Step schema** (each item in `steps`):
-
-| Field | Type | Description |
-|---|---|---|
-| `tool` | string | Name of the MikroMCP tool to invoke (e.g. `manage_dns_entry`) |
-| `params` | object | Tool parameters — `dryRun` is injected automatically; do not include it |
-
-**Example prompt:** "Show me what would happen if I added a DNS entry for qa-test.local and a static route to 10.99.0.0/24 on core-01, without making any changes."
-
-**Example arguments:**
-```json
-{
-  "routerId": "core-01",
-  "steps": [
-    {
-      "tool": "manage_dns_entry",
-      "params": {"action": "add", "name": "qa-test.local", "address": "10.0.99.1", "type": "A"}
-    },
-    {
-      "tool": "manage_route",
-      "params": {"action": "add", "dstAddress": "10.99.0.0/24", "gateway": "10.0.0.1"}
-    }
-  ]
-}
-```
+**Example prompt:** "Plan these changes on core-01: add a firewall rule to drop 1.2.3.4, then add it to the blocked-ips address list."
 
 ---
 
 ### `apply_plan` — Write · Destructive
 
-Execute a sequence of write operations in order. Stops on the first failure — steps after the failed step are not run. Each step gets its own before-snapshot and journal entry, so every step is independently rollback-able via `rollback_change`. Returns a `journalId` per step in the response.
+Execute a sequence of write operations in order. Takes a snapshot of affected RouterOS paths before applying, enabling rollback via `rollback_change`. Stops and reports on the first step that fails.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `steps` | array | — | Ordered list of up to 10 steps to apply (same schema as `plan_changes`) |
-| `confirmationToken` | string | — | Required for non-admin identities (same two-step flow as other destructive tools) |
+| `steps` | object[] | — | Ordered list of operations to apply (1–10 steps) |
+| `steps[].tool` | string | — | Name of the MikroMCP tool to invoke |
+| `steps[].params` | object | — | Tool parameters (omit `routerId` — injected automatically) |
+| `confirmationToken` | string | — | HMAC confirmation token (required in HTTP mode) |
 
-**Example prompt:** "Add a DNS entry for qa-v08.local and a static route to 10.99.0.0/24 on core-01."
-
-**Example arguments:**
-```json
-{
-  "routerId": "core-01",
-  "steps": [
-    {
-      "tool": "manage_dns_entry",
-      "params": {"action": "add", "name": "qa-v08.local", "address": "10.0.99.2", "type": "A"}
-    },
-    {
-      "tool": "manage_route",
-      "params": {"action": "add", "dstAddress": "10.99.0.0/24", "gateway": "10.0.0.1"}
-    }
-  ]
-}
-```
-
-The response includes `steps[*].journalId` for each completed step — pass any of these to `rollback_change` to undo that specific step.
+**Example prompt:** "Apply the plan we just previewed on core-01."
 
 ---
 
 ### `rollback_change` — Write · Destructive
 
-Restore the RouterOS state to what it was before a specific write, identified by its journal ID. Reads the before-snapshot from disk, computes a diff against the live router state, and applies the reverse operations (`toCreate`, `toUpdate`, `toRemove`). Use `dryRun: true` first to preview the restore plan.
-
-> **Note:** Rollback is point-in-time — it restores the snapshot state exactly. If other changes were made after the snapshotted write (e.g. a second `apply_plan` step), those will also be reverted. Roll back steps in reverse order to undo a multi-step plan cleanly.
+Restore the RouterOS section state captured before a previous `apply_plan` run. Uses the snapshot stored in the write journal.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `routerId` | string | — | Target router |
-| `journalId` | string | — | Journal entry ID from `write-journal.ndjson` (returned by write tools and `apply_plan`) |
+| `journalId` | string | — | Journal entry ID from `write-journal.ndjson` to roll back |
 | `dryRun` | boolean | `false` | Preview the restore plan without applying changes |
 
-**Example prompt:** "Show me what rolling back journal entry abc123 on core-01 would do, without applying it."
+**Example prompt:** "Roll back the last change on core-01 — something broke after the firewall update."
 
-**Example arguments (dry-run):**
-```json
-{
-  "routerId": "core-01",
-  "journalId": "UF_1LANuST5HSjvvbY_tK",
-  "dryRun": true
-}
-```
+---
 
-**Example arguments (live rollback):**
-```json
-{
-  "routerId": "core-01",
-  "journalId": "UF_1LANuST5HSjvvbY_tK",
-  "dryRun": false
-}
-```
+## Fleet Operations
+
+### `check_router_health` — Read
+
+Probe one or more routers for reachability, REST API availability, SSH availability, and RouterOS version. Returns a per-router health summary.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerIds` | string[] | — | List of router IDs to probe (use `tags` or `routerIds`, not both) |
+| `tags` | string[] | — | Target all routers matching any of these tags |
+| `checkSsh` | boolean | `false` | Also probe SSH connectivity |
+| `concurrency` | integer | `5` | Maximum simultaneous probes (1–20) |
+
+**Example prompt:** "Check the health of all routers tagged 'production' and flag any that are unreachable."
+
+---
+
+### `bulk_execute` — Write
+
+Fan out any base tool call to multiple routers by ID or tag with configurable concurrency. Fleet tools and change-management tools cannot be used as the inner tool.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `routerIds` | string[] | — | List of router IDs to target (use `tags` or `routerIds`, not both) |
+| `tags` | string[] | — | Target all routers matching any of these tags |
+| `tool` | string | — | Name of the base tool to call on each router |
+| `params` | object | — | Parameters for the tool call (omit `routerId` — set per router) |
+| `concurrency` | integer | `3` | Maximum simultaneous calls (1–10) |
+| `stopOnError` | boolean | `false` | Abort remaining routers if any call fails |
+
+**Example prompt:** "Run `get_system_status` on all routers tagged 'branch' and summarize which ones have high CPU usage."
